@@ -5,7 +5,6 @@ import '../repositories/library_repository.dart';
 import 'course_detail_screen.dart';
 import 'my_courses_screen.dart';
 import 'login_screen.dart';
-// Đã xóa các import trùng lặp và import models không cần thiết ở đây
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -31,14 +30,11 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _currentStudentId = prefs.getString('studentId') ?? "");
   }
 
-  // Đã xóa hàm _generateChecklistData (Code chết/Dư thừa) vì bạn đã có nút tạo dữ liệu ở LoginScreen
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // YÊU CẦU BẮT BUỘC: AppBar chứa Mã Sinh Viên
       appBar: AppBar(
-        title: const Text("Home - 2251061825"), 
+        title: const Text("Home - 2251061825"), // Thay Mã SV của bạn vào đây
         actions: [
           IconButton(
             icon: const Icon(Icons.book),
@@ -47,7 +43,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.logout),
-            tooltip: "Đăng xuất",
             onPressed: () async {
               final prefs = await SharedPreferences.getInstance();
               await prefs.clear();
@@ -58,7 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: Column(
         children: [
-          // Tìm kiếm và Lọc
+          // Khu vực Tìm kiếm & Filter
           Padding(
             padding: const EdgeInsets.all(8.0),
             child: Row(
@@ -66,10 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: TextField(
                     decoration: const InputDecoration(
-                      hintText: "Tìm khóa học...", 
-                      prefixIcon: Icon(Icons.search),
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(vertical: 0, horizontal: 10)
+                      hintText: "Tìm khóa học...", prefixIcon: Icon(Icons.search), border: OutlineInputBorder()
                     ),
                     onChanged: (val) => setState(() => _searchQuery = val),
                   ),
@@ -78,19 +70,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 DropdownButton<String>(
                   hint: const Text("Category"),
                   value: _selectedCategory,
-                  underline: Container(height: 1, color: Colors.grey),
-                  items: ["Programming", "Design", "Business", "Language"].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                  items: ["Programming", "Design", "Business", "Language"]
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                   onChanged: (val) => setState(() => _selectedCategory = val),
                 ),
                 if (_selectedCategory != null)
-                  IconButton(
-                    icon: const Icon(Icons.clear, color: Colors.red), 
-                    onPressed: () => setState(() => _selectedCategory = null)
-                  )
+                  IconButton(icon: const Icon(Icons.clear, color: Colors.red), onPressed: () => setState(() => _selectedCategory = null))
               ],
             ),
           ),
-          // Danh sách khóa học Real-time
+          // Danh sách Real-time
           Expanded(
             child: StreamBuilder<List<CourseModel>>(
               stream: _repo.getCoursesStream(searchQuery: _searchQuery, category: _selectedCategory),
@@ -107,31 +96,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     final course = courses[index];
                     return Card(
                       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      elevation: 3,
                       child: ListTile(
-                        leading: Container(
-                          width: 60, height: 60, 
-                          color: Colors.blue[100], 
-                          child: const Icon(Icons.school, color: Colors.blue)
-                        ),
-                        title: Text(course.title, style: const TextStyle(fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text("GV: ${course.instructor}", style: const TextStyle(fontSize: 12)),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text("\$${course.price.toStringAsFixed(0)}", style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
-                                Row(children: [
-                                  const Icon(Icons.star, size: 14, color: Colors.amber),
-                                  Text(" ${course.rating} (${course.studentCount})", style: const TextStyle(fontSize: 12)),
-                                ]),
-                              ],
-                            ),
-                          ],
-                        ),
-                        // Nút xem chi tiết
+                        leading: Container(width: 50, height: 50, color: Colors.blue[100], child: const Icon(Icons.school, color: Colors.blue)),
+                        title: Text(course.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text("GV: ${course.instructor} | \$${course.price} | ⭐ ${course.rating}"),
+                        trailing: Text("${course.studentCount} students"),
                         onTap: () {
                           Navigator.push(context, MaterialPageRoute(builder: (_) => CourseDetailScreen(course: course, studentId: _currentStudentId)));
                         },

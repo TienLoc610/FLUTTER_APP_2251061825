@@ -6,7 +6,8 @@ class CourseDetailScreen extends StatefulWidget {
   final CourseModel course;
   final String studentId;
 
-  const CourseDetailScreen({super.key, required this.course, required this.studentId});
+  const CourseDetailScreen(
+      {super.key, required this.course, required this.studentId});
 
   @override
   State<CourseDetailScreen> createState() => _CourseDetailScreenState();
@@ -14,7 +15,7 @@ class CourseDetailScreen extends StatefulWidget {
 
 class _CourseDetailScreenState extends State<CourseDetailScreen> {
   final _repo = LibraryRepository();
-  bool _isEnrolling = false; // Thêm trạng thái loading khi đăng ký
+  bool _isEnrolling = false;
 
   @override
   Widget build(BuildContext context) {
@@ -26,58 +27,73 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              height: 180, 
-              width: double.infinity, 
-              color: Colors.blue[50], 
-              child: const Icon(Icons.school, size: 100, color: Colors.blue)
-            ),
+                height: 150,
+                color: Colors.blue[50],
+                width: double.infinity,
+                child: const Icon(Icons.image, size: 80, color: Colors.blue)),
             const SizedBox(height: 16),
-            Text(widget.course.title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Text("Giảng viên: ${widget.course.instructor}", style: const TextStyle(fontSize: 16, color: Colors.grey)),
-            const SizedBox(height: 12),
+            Text(widget.course.title,
+                style:
+                    const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+            Text("Giảng viên: ${widget.course.instructor}",
+                style: const TextStyle(fontSize: 16, color: Colors.grey)),
+            const SizedBox(height: 10),
             Row(
               children: [
-                Chip(label: Text(widget.course.category), backgroundColor: Colors.blue[100]),
-                const SizedBox(width: 8),
-                Chip(label: Text(widget.course.level), backgroundColor: Colors.orange[100]),
-                const Spacer(),
-                Text("\$${widget.course.price}", style: const TextStyle(fontSize: 20, color: Colors.green, fontWeight: FontWeight.bold)),
+                Chip(label: Text(widget.course.category)),
+                const SizedBox(width: 10),
+                Text("\$${widget.course.price}",
+                    style: const TextStyle(
+                        fontSize: 20,
+                        color: Colors.green,
+                        fontWeight: FontWeight.bold)),
               ],
             ),
             const Divider(height: 30),
-            const Text("Mô tả khóa học:", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Expanded(child: SingleChildScrollView(child: Text(widget.course.description, style: const TextStyle(fontSize: 16)))),
-            
+            const Text("Mô tả:", style: TextStyle(fontWeight: FontWeight.bold)),
+            Expanded(child: Text(widget.course.description)),
+
             // Nút Đăng ký
             SizedBox(
               width: double.infinity,
-              height: 55,
+              height: 50,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
-                onPressed: _isEnrolling ? null : () async { // Disable nút khi đang xử lý
-                  setState(() => _isEnrolling = true);
-                  try {
-                    // Gọi hàm đăng ký từ Repository
-                    await _repo.enrollCourse(widget.studentId, widget.course.courseId);
-                    
-                    if(mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("✅ Đăng ký thành công!")));
-                      Navigator.pop(context); // Quay lại trang chủ
-                    }
-                  } catch (e) {
-                    // Error Handling
-                    if(mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("❌ Lỗi: $e")));
-                    }
-                  } finally {
-                    if(mounted) setState(() => _isEnrolling = false);
-                  }
-                },
-                child: _isEnrolling 
-                  ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text("ĐĂNG KÝ NGAY", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                onPressed: _isEnrolling
+                    ? null
+                    : () async {
+                        // Error Handling: Kiểm tra Login
+                        if (widget.studentId.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content:
+                                      Text("⚠️ Lỗi: Vui lòng đăng nhập lại!")));
+                          return;
+                        }
+
+                        setState(() => _isEnrolling = true);
+                        try {
+                          await _repo.enrollCourse(
+                              widget.studentId, widget.course.courseId);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content: Text("✅ Đăng ký thành công!")));
+                            Navigator.pop(context);
+                          }
+                        } catch (e) {
+                          if (mounted)
+                            ScaffoldMessenger.of(context)
+                                .showSnackBar(SnackBar(content: Text("❌ $e")));
+                        } finally {
+                          if (mounted) setState(() => _isEnrolling = false);
+                        }
+                      },
+                child: _isEnrolling
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text("ĐĂNG KÝ NGAY",
+                        style: TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.bold)),
               ),
             ),
           ],
