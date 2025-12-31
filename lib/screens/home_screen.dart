@@ -15,8 +15,15 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _repo = LibraryRepository();
+  
+  // State cho bộ lọc
   String _searchQuery = "";
   String? _selectedCategory;
+  String? _selectedLevel;
+  
+  // Biến dùng để chọn khoảng giá đơn giản
+  String _priceFilter = "All"; // Các mức: All, <100, 100-500, >500
+
   String _currentStudentId = "";
 
   @override
@@ -30,15 +37,26 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _currentStudentId = prefs.getString('studentId') ?? "");
   }
 
+  // Hàm tiện ích để lấy min/max price từ lựa chọn Dropdown
+  Map<String, double?> _getPriceRange() {
+    switch (_priceFilter) {
+      case "< \$100": return {'min': 0, 'max': 100};
+      case "\$100 - \$500": return {'min': 100, 'max': 500};
+      case "> \$500": return {'min': 500, 'max': null};
+      default: return {'min': null, 'max': null};
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final priceRange = _getPriceRange();
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Home - 2251061825"), // Thay Mã SV của bạn vào đây
+        title: const Text("Home - 2251061825"),
         actions: [
           IconButton(
             icon: const Icon(Icons.book),
-            tooltip: "Khóa học của tôi",
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyCoursesScreen())),
           ),
           IconButton(
@@ -53,36 +71,90 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: Column(
         children: [
-          // Khu vực Tìm kiếm & Filter
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Row(
+          // KHU VỰC TÌM KIẾM & BỘ LỌC ĐƠN GIẢN
+          Container(
+            padding: const EdgeInsets.all(12),
+            color: Colors.white,
+            child: Column(
               children: [
-                Expanded(
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      hintText: "Tìm khóa học...", prefixIcon: Icon(Icons.search), border: OutlineInputBorder()
-                    ),
-                    onChanged: (val) => setState(() => _searchQuery = val),
+                // 1. Thanh tìm kiếm
+                TextField(
+                  decoration: const InputDecoration(
+                    hintText: "Tìm kiếm...",
+                    prefixIcon: Icon(Icons.search),
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  onChanged: (val) => setState(() => _searchQuery = val),
+                ),
+                const SizedBox(height: 10),
+                
+                // 2. Hàng chứa 3 Dropdown (Category - Level - Price)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      // Lọc Category
+                      _buildDropdown(
+                        hint: "Category",
+                        value: _selectedCategory,
+                        items: ["Programming", "Design", "Business", "Language"],
+                        onChanged: (val) => setState(() => _selectedCategory = val),
+                      ),
+                      const SizedBox(width: 10),
+                      
+                      // Lọc Level
+                      _buildDropdown(
+                        hint: "Level",
+                        value: _selectedLevel,
+                        items: ["Beginner", "Intermediate", "Advanced"],
+                        onChanged: (val) => setState(() => _selectedLevel = val),
+                      ),
+                      const SizedBox(width: 10),
+
+                      // Lọc Giá (Đơn giản hóa)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(border: Border.all(color: Colors.grey), borderRadius: BorderRadius.circular(5)),
+                        child: DropdownButton<String>(
+                          value: _priceFilter,
+                          underline: const SizedBox(),
+                          items: ["All", "< \$100", "\$100 - \$500", "> \$500"]
+                              .map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
+                          onChanged: (val) => setState(() => _priceFilter = val!),
+                        ),
+                      ),
+                      
+                      // Nút Xóa lọc
+                      if (_selectedCategory != null || _selectedLevel != null || _priceFilter != "All")
+                        IconButton(
+                          icon: const Icon(Icons.clear, color: Colors.red),
+                          onPressed: () => setState(() {
+                            _selectedCategory = null;
+                            _selectedLevel = null;
+                            _priceFilter = "All";
+                            _searchQuery = "";
+                          }),
+                        )
+                    ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                DropdownButton<String>(
-                  hint: const Text("Category"),
-                  value: _selectedCategory,
-                  items: ["Programming", "Design", "Business", "Language"]
-                      .map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                  onChanged: (val) => setState(() => _selectedCategory = val),
-                ),
-                if (_selectedCategory != null)
-                  IconButton(icon: const Icon(Icons.clear, color: Colors.red), onPressed: () => setState(() => _selectedCategory = null))
               ],
             ),
           ),
-          // Danh sách Real-time
+          
+          const Divider(height: 1),
+
+          // DANH SÁCH KHÓA HỌC
           Expanded(
             child: StreamBuilder<List<CourseModel>>(
-              stream: _repo.getCoursesStream(searchQuery: _searchQuery, category: _selectedCategory),
+              stream: _repo.getCoursesStream(
+                searchQuery: _searchQuery,
+                category: _selectedCategory,
+                level: _selectedLevel,
+                minPrice: priceRange['min'],
+                maxPrice: priceRange['max'],
+              ),
               builder: (context, snapshot) {
                 if (snapshot.hasError) return Center(child: Text("Lỗi: ${snapshot.error}"));
                 if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
@@ -99,8 +171,20 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: ListTile(
                         leading: Container(width: 50, height: 50, color: Colors.blue[100], child: const Icon(Icons.school, color: Colors.blue)),
                         title: Text(course.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text("GV: ${course.instructor} | \$${course.price} | ⭐ ${course.rating}"),
-                        trailing: Text("${course.studentCount} students"),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text("GV: ${course.instructor} | \$${course.price.toStringAsFixed(0)}"),
+                            Text("Level: ${course.level}", style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          ],
+                        ),
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.star, size: 16, color: Colors.amber),
+                            Text("${course.rating}"),
+                          ],
+                        ),
                         onTap: () {
                           Navigator.push(context, MaterialPageRoute(builder: (_) => CourseDetailScreen(course: course, studentId: _currentStudentId)));
                         },
@@ -112,6 +196,21 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  // Widget helper để tạo Dropdown cho gọn code
+  Widget _buildDropdown({required String hint, required String? value, required List<String> items, required Function(String?) onChanged}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(border: Border.all(color: Colors.grey), borderRadius: BorderRadius.circular(5)),
+      child: DropdownButton<String>(
+        value: value,
+        hint: Text(hint),
+        underline: const SizedBox(),
+        items: items.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+        onChanged: onChanged,
       ),
     );
   }

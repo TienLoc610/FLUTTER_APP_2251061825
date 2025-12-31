@@ -9,10 +9,13 @@ class LibraryRepository {
   // ==============================================================
   // 1. STUDENT FEATURE (CRUD)
   // ==============================================================
-  
+
   // Thêm Student
   Future<void> addStudent(StudentModel student) async {
-    await _firestore.collection('students').doc(student.studentId).set(student.toMap());
+    await _firestore
+        .collection('students')
+        .doc(student.studentId)
+        .set(student.toMap());
   }
 
   // Lấy Student theo ID
@@ -24,12 +27,17 @@ class LibraryRepository {
   // Lấy danh sách Real-time
   Stream<List<StudentModel>> getAllStudents() {
     return _firestore.collection('students').snapshots().map((snapshot) =>
-        snapshot.docs.map((doc) => StudentModel.fromMap(doc.data(), doc.id)).toList());
+        snapshot.docs
+            .map((doc) => StudentModel.fromMap(doc.data(), doc.id))
+            .toList());
   }
 
   // Cập nhật Student
   Future<void> updateStudent(StudentModel student) async {
-    await _firestore.collection('students').doc(student.studentId).update(student.toMap());
+    await _firestore
+        .collection('students')
+        .doc(student.studentId)
+        .update(student.toMap());
   }
 
   // Xóa Student (Có kiểm tra ràng buộc)
@@ -38,7 +46,7 @@ class LibraryRepository {
     final activeEnrollments = await _firestore
         .collection('enrollments')
         .where('studentId', isEqualTo: studentId)
-        .where('status', isEqualTo: 'active') //
+        .where('status', isEqualTo: 'active')
         .get();
 
     if (activeEnrollments.docs.isNotEmpty) {
@@ -48,14 +56,17 @@ class LibraryRepository {
   }
 
   // ==============================================================
-  // 2. COURSE FEATURE (Read, Search, Filter)
+  // 2. COURSE FEATURE (Read, Search, Filter) - ĐÃ CẬP NHẬT ĐẦY ĐỦ
   // ==============================================================
 
   Future<void> addCourse(CourseModel course) async {
     if (course.courseId.isEmpty) {
       await _firestore.collection('courses').add(course.toMap());
     } else {
-      await _firestore.collection('courses').doc(course.courseId).set(course.toMap());
+      await _firestore
+          .collection('courses')
+          .doc(course.courseId)
+          .set(course.toMap());
     }
   }
 
@@ -64,29 +75,54 @@ class LibraryRepository {
     return doc.exists ? CourseModel.fromMap(doc.data()!, doc.id) : null;
   }
 
-  // Search & Filter Logic
+  // Hàm Search & Filter ĐẦY ĐỦ (Category, Level, Price, Description)
   Stream<List<CourseModel>> getCoursesStream({
     String? searchQuery,
     String? category,
+    String? level, 
+    double? minPrice, 
+    double? maxPrice, 
   }) {
     Query query = _firestore.collection('courses');
 
-    // Server-side Filter
+    // 1. Lọc Server-side (Category & Level)
     if (category != null && category != 'All') {
       query = query.where('category', isEqualTo: category);
     }
+    if (level != null && level != 'All') {
+      query = query.where('level', isEqualTo: level);
+    }
 
     return query.snapshots().map((snapshot) {
-      var courses = snapshot.docs.map((doc) => CourseModel.fromMap(doc.data() as Map<String, dynamic>, doc.id)).toList();
+      var courses = snapshot.docs
+          .map((doc) =>
+              CourseModel.fromMap(doc.data() as Map<String, dynamic>, doc.id))
+          .toList();
 
-      // Client-side Search (Do Firestore search text yếu)
+      // 2. Lọc Client-side (Tìm kiếm & Giá)
+
+      // a. Tìm kiếm (Title, Instructor, Description)
       if (searchQuery != null && searchQuery.isNotEmpty) {
         final queryLower = searchQuery.toLowerCase();
         courses = courses.where((c) {
           return c.title.toLowerCase().contains(queryLower) ||
-              c.instructor.toLowerCase().contains(queryLower);
+              c.instructor.toLowerCase().contains(queryLower) ||
+              c.description
+                  .toLowerCase()
+                  .contains(queryLower); // Đã thêm tìm trong mô tả
         }).toList();
       }
+
+      // b. Lọc theo khoảng giá (Min Price)
+      if (minPrice != null) {
+        courses = courses.where((c) => c.price >= minPrice).toList();
+      }
+
+      // c. Lọc theo khoảng giá (Max Price)
+      if (maxPrice != null) {
+        courses = courses.where((c) => c.price <= maxPrice).toList();
+      }
+
       return courses;
     });
   }
@@ -97,17 +133,20 @@ class LibraryRepository {
 
   // Đăng ký khóa học (Logic an toàn, không cần Index)
   Future<void> enrollCourse(String studentId, String courseId) async {
-    if (studentId.isEmpty) throw Exception("Lỗi: Chưa xác định danh tính (ID rỗng).");
+    if (studentId.isEmpty)
+      throw Exception("Lỗi: Chưa xác định danh tính (ID rỗng).");
 
     // B1: Lấy lịch sử để check trùng
-    final history = await _firestore.collection('enrollments')
+    final history = await _firestore
+        .collection('enrollments')
         .where('studentId', isEqualTo: studentId)
         .where('courseId', isEqualTo: courseId)
         .get();
 
     // B2: Check logic bằng Dart (Tránh status != dropped gây lỗi Index)
     bool isActive = history.docs.any((doc) => doc['status'] != 'dropped');
-    if (isActive) throw Exception("Bạn đang học hoặc đã hoàn thành khóa này rồi!");
+    if (isActive)
+      throw Exception("Bạn đang học hoặc đã hoàn thành khóa này rồi!");
 
     // B3: Transaction (Tạo Enroll + Tăng StudentCount)
     await _firestore.runTransaction((transaction) async {
@@ -134,18 +173,21 @@ class LibraryRepository {
   }
 
   // Cập nhật tiến độ học
-  Future<void> updateProgress(String enrollmentId, String lessonId, int totalLessons) async {
-    final enrollmentRef = _firestore.collection('enrollments').doc(enrollmentId);
+  Future<void> updateProgress(
+      String enrollmentId, String lessonId, int totalLessons) async {
+    final enrollmentRef =
+        _firestore.collection('enrollments').doc(enrollmentId);
 
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(enrollmentRef);
       if (!snapshot.exists) throw Exception("Enrollment không tồn tại");
 
-      List<String> completed = List<String>.from(snapshot.get('completedLessons') ?? []);
+      List<String> completed =
+          List<String>.from(snapshot.get('completedLessons') ?? []);
 
       if (!completed.contains(lessonId)) {
         completed.add(lessonId);
-        
+
         int progress = ((completed.length / totalLessons) * 100).toInt();
         if (progress > 100) progress = 100;
         bool isCompleted = progress == 100;
@@ -162,16 +204,30 @@ class LibraryRepository {
   }
 
   Stream<List<EnrollmentModel>> getEnrollmentsByStudent(String studentId) {
-    return _firestore.collection('enrollments')
+    return _firestore
+        .collection('enrollments')
         .where('studentId', isEqualTo: studentId)
-        .snapshots() //
-        .map((snap) => snap.docs.map((d) => EnrollmentModel.fromMap(d.data(), d.id)).toList());
+        .snapshots()
+        .map((snap) => snap.docs
+            .map((d) => EnrollmentModel.fromMap(d.data(), d.id))
+            .toList());
+  }
+
+  Stream<List<EnrollmentModel>> getEnrollmentsByCourse(String courseId) {
+    return _firestore
+        .collection('enrollments')
+        .where('courseId', isEqualTo: courseId)
+        .snapshots()
+        .map((snap) => snap.docs
+            .map((d) => EnrollmentModel.fromMap(d.data(), d.id))
+            .toList());
   }
 
   // Hủy đăng ký
   Future<void> dropEnrollment(String enrollmentId, String courseId) async {
     await _firestore.runTransaction((transaction) async {
-      final enrollmentRef = _firestore.collection('enrollments').doc(enrollmentId);
+      final enrollmentRef =
+          _firestore.collection('enrollments').doc(enrollmentId);
       final courseRef = _firestore.collection('courses').doc(courseId);
 
       transaction.update(enrollmentRef, {'status': 'dropped'});
